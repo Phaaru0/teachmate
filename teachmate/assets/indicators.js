@@ -88,6 +88,7 @@
   TM.indicatorCountries = function () { return Object.keys(RAW); };
 
   TM.hasIndicators = function (country, level, subject) {
+    if (!classOf(level)) return false;
     const d = subjectData(country, subject);
     return !!(d && Object.keys(d).length);
   };
@@ -97,10 +98,11 @@
    * Returns [{ code, text, label }] — label is "B7.1.1.1.1 — Model number ...".
    */
   TM.indicatorsFor = function (country, level, subject, strand, sub) {
+    const cls = classOf(level);
+    if (!cls) return [];
+
     const d = subjectData(country, subject);
     if (!d) return [];
-
-    const cls = classOf(level);
 
     /* flatten to [strandName, subName, code, text] */
     let flat = [];
@@ -158,5 +160,136 @@
       }
     }
     return null;
+  };
+
+  function levelFromClass(cls) {
+    const m = /^B([1-9])$/.exec(String(cls || ''));
+    if (!m) return '';
+    const n = Number(m[1]);
+    return n <= 6 ? ('Basic ' + n) : ('JHS ' + (n - 6));
+  }
+
+  function canonicalStrandFor(country, level, subject, rawStrand) {
+    if (!TM.strandsFor) return rawStrand;
+    const list = TM.strandsFor(country, level, subject);
+    if (!list.length) return rawStrand;
+    const hit = best(list.map(s => [s.name]), rawStrand);
+    return hit ? hit[0] : rawStrand;
+  }
+
+  function canonicalSubFor(country, level, subject, strand, rawSub) {
+    if (!TM.subsFor) return rawSub;
+    const list = TM.subsFor(country, level, subject, strand);
+    if (!list.length) return rawSub;
+    const hit = best(list.map(s => [s]), rawSub);
+    return hit ? hit[0] : rawSub;
+  }
+
+  /**
+   * Browse & filter indicators for the dedicated Indicators view.
+   * Returns { rows, subjects, strands, subs }.
+   */
+  TM.browseIndicators = function (opts) {
+    const o = opts || {};
+    const country = o.country || 'Ghana — GES / NaCCA';
+    const all = RAW[country];
+    if (!all) return { rows: [], subjects: [], strands: [], subs: [] };
+
+    const level = String(o.level || '').trim();
+    const cls = classOf(level);
+    const subject = String(o.subject || '').trim();
+    const strand = String(o.strand || '').trim();
+    const sub = String(o.sub || '').trim();
+    const q = String(o.query || '').trim().toLowerCase();
+
+    const subjects = [];
+    for (const [subjName, strandMap] of Object.entries(all)) {
+      if (!cls) {
+        subjects.push(subjName);
+        continue;
+      }
+      let hasCls = false;
+      for (const subList of Object.values(strandMap)) {
+        for (const [, list] of subList) {
+          if (list.some(([code]) => code.split('.')[0] === cls)) { hasCls = true; break; }
+        }
+        if (hasCls) break;
+      }
+      if (hasCls) subjects.push(subjName);
+    }
+    subjects.sort((a, b) => a.localeCompare(b));
+
+    let strands = [];
+    let subs = [];
+    if (subject && subjectData(country, subject)) {
+      const canStrands = (level && TM.strandsFor) ? TM.strandsFor(country, level, subject) : [];
+      if (canStrands.length) {
+        strands = canStrands.map(s => s.name);
+        if (strand) subs = TM.subsFor(country, level, subject, strand);
+      } else {
+        const d = subjectData(country, subject);
+        const strandSet = new Set();
+        const subSet = new Set();
+        for (const [stName, subList] of Object.entries(d)) {
+          let strandMatches = false;
+          for (const [subName, list] of subList) {
+            const matchesCls = !cls || list.some(([code]) => code.split('.')[0] === cls);
+            if (!matchesCls) continue;
+            strandMatches = true;
+            if (!strand || score(stName, strand) > 0) subSet.add(subName);
+          }
+          if (strandMatches) strandSet.add(stName);
+        }
+        strands = Array.from(strandSet);
+        if (strand) subs = Array.from(subSet);
+      }
+    }
+
+    const rows = [];
+    const seen = new Set();
+    const targetSubjects = subject ? subjects.filter(s => score(s, subject) === 1 || s === subject) : subjects;
+    const iterSubjects = targetSubjects.length ? targetSubjects : (subject ? [subject] : subjects);
+
+    for (const subjName of iterSubjects) {
+      const d = subjectData(country, subjName);
+      if (!d) continue;
+      for (const [rawSt, subList] of Object.entries(d)) {
+        if (strand && score(rawSt, strand) === 0) continue;
+        for (const [rawSub, list] of subList) {
+          if (sub && score(rawSub, sub) === 0) continue;
+          for (const [code, text] of list) {
+            const rowCls = code.split('.')[0];
+            if (cls && rowCls !== cls) continue;
+            const rowLevel = level || levelFromClass(rowCls);
+            const canSt = canonicalStrandFor(country, rowLevel, subjName, rawSt);
+            const canSub = canonicalSubFor(country, rowLevel, subjName, canSt, rawSub);
+            if (q) {
+              const hay = (code + ' ' + text + ' ' + subjName + ' ' + canSt + ' ' + canSub + ' ' + rowLevel).toLowerCase();
+              if (hay.indexOf(q) === -1) continue;
+            }
+            const uid = subjName + '|' + code;
+            if (seen.has(uid)) continue;
+            seen.add(uid);
+            rows.push({
+              code: code,
+              text: text,
+              label: code + ' — ' + text,
+              cls: rowCls,
+              level: levelFromClass(rowCls),
+              subject: subjName,
+              strand: canSt,
+              sub: canSub
+            });
+          }
+        }
+      }
+    }
+
+    rows.sort((a, b) => {
+      const s = a.subject.localeCompare(b.subject);
+      return s !== 0 ? s : a.code.localeCompare(b.code, 'en', { numeric: true });
+    });
+
+    return { rows, subjects, strands, subs };
   };
 })();

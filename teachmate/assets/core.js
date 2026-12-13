@@ -31,10 +31,6 @@
     mode: 'auto',
     ollamaUrl: 'http://localhost:11434',
     ollamaModel: '',
-    cloudPreset: 'gemini',
-    cloudBase: 'https://generativelanguage.googleapis.com/v1beta/openai',
-    cloudKey: '',
-    cloudModel: 'gemini-2.0-flash',
     theme: 'dark',
     country: 'Ghana — GES / NaCCA',
     language: 'English'
@@ -48,28 +44,6 @@
     const next = Object.assign(TM.settings(), patch || {});
     TM.store.set('settings', next);
     return next;
-  };
-
-  TM.PRESETS = {
-    gemini: {
-      label: 'Google Gemini (AI Studio — free tier)',
-      base: 'https://generativelanguage.googleapis.com/v1beta/openai',
-      model: 'gemini-2.0-flash',
-      keyUrl: 'https://aistudio.google.com/apikey'
-    },
-    groq: {
-      label: 'Groq (free tier)',
-      base: 'https://api.groq.com/openai/v1',
-      model: 'llama-3.3-70b-versatile',
-      keyUrl: 'https://console.groq.com/keys'
-    },
-    openrouter: {
-      label: 'OpenRouter (free models)',
-      base: 'https://openrouter.ai/api/v1',
-      model: 'meta-llama/llama-3.3-70b-instruct:free',
-      keyUrl: 'https://openrouter.ai/keys'
-    },
-    custom: { label: 'Custom OpenAI-compatible', base: '', model: '', keyUrl: '' }
   };
 
   TM.esc = function (s) {

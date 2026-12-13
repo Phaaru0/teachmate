@@ -24,7 +24,8 @@
     level: { label: 'Class / level', type: 'select', req: true, opts: () => TM.levelsFor($('#f_country') ? $('#f_country').value : TM.settings().country) },
     subject: { label: 'Subject', type: 'input', req: true, list: 'subjectOptions' },
     strand: { label: 'Strand / topic', type: 'topic', req: true, wide: true, ph: 'e.g. Fractions and decimals / Photosynthesis / The 1992 Constitution' },
-    substrand: { label: 'Sub-strand / indicator (optional)', type: 'topic', wide: true, ph: 'e.g. B7.1.2.1 Compare and order fractions' },
+    substrand: { label: 'Sub-strand (optional)', type: 'topic', wide: true, ph: 'e.g. Fractions, Decimals and Percentages' },
+    indicator: { label: 'Indicator (optional)', type: 'topic', wide: true, ph: 'e.g. B7.1.3.1.1 — Determine and recall percentages and decimals of benchmark fractions' },
     term: { label: 'Term', type: 'select', opts: () => ['Term 1', 'Term 2', 'Term 3'] },
     weeks: { label: 'Number of weeks', type: 'number', value: 12, min: 1, max: 14 },
     weekStart: { label: 'Start at week', type: 'number', value: 1, min: 1, max: 14 },
@@ -214,7 +215,8 @@
       ['Class / level', f.level],
       ['Subject', f.subject],
       ['Strand / topic', f.strand],
-      ['Sub-strand / indicator', f.substrand],
+      ['Sub-strand', f.substrand],
+      ['Indicator', f.indicator],
       ['Term', f.term],
       ['Number of periods', f.periods ? f.periods + ' × ' + num(f.periodLen, 40) + ' minutes' : ''],
       ['Class size', f.classSize ? f.classSize + ' learners' : ''],
@@ -260,7 +262,8 @@
     chat: [],
     chatBusy: false,
     dlgId: null,
-    installEvent: null
+    installEvent: null,
+    ind: { inited: false, limit: 100, rows: [] }
   };
 
   const draft = () => TM.store.get('draft', {});
@@ -307,7 +310,7 @@
 
     $('#fields').addEventListener('input', e => {
       const role = e.target.dataset.role;
-      if (role === 'strand-own' || role === 'substrand-own') {
+      if (role === 'strand-own' || role === 'substrand-own' || role === 'indicator-own') {
         const key = role.replace('-own', '');
         const d = draft();
         d[key] = e.target.value;
@@ -316,6 +319,7 @@
         const hidden = e.target.parentNode.querySelector('input[type="hidden"][data-key="' + key + '"]');
         if (hidden) hidden.value = e.target.value;
         if (key === 'strand') renderSubstrandOnly();
+        else if (key === 'substrand') renderIndicatorOnly();
         return;
       }
       const k = e.target.dataset.key;
@@ -326,7 +330,7 @@
 
     $('#fields').addEventListener('change', e => {
       const role = e.target.dataset.role;
-      if (role === 'strand' || role === 'substrand') {
+      if (role === 'strand' || role === 'substrand' || role === 'indicator') {
         const key = role;
         const d = draft();
         d[key] = e.target.value;
@@ -335,8 +339,34 @@
           d.substrand = '';
           d.substrandOwn = false;
           d.substrandPrev = '';
+          d.indicator = '';
+          d.indicatorOwn = false;
+          d.indicatorPrev = '';
+        } else if (key === 'substrand') {
+          const ctx = topicContext();
+          const inds = TM.indicatorsFor ? TM.indicatorsFor(ctx.country, ctx.level, ctx.subject, d.strand, d.substrand) : [];
+          if (d.indicator && !inds.some(r => r.label === d.indicator)) {
+            d.indicator = '';
+            d.indicatorOwn = false;
+            d.indicatorPrev = '';
+          }
         }
         TM.store.set('draft', d);
+        if (key === 'indicator') {
+          const hidden = e.target.parentNode.querySelector('input[type="hidden"][data-key="indicator"]');
+          if (hidden) hidden.value = e.target.value;
+          const noteEl = e.target.parentNode.querySelector('[data-ind-note]');
+          if (noteEl) {
+            if (e.target.value) {
+              noteEl.textContent = e.target.value;
+            } else {
+              const count = Math.max(0, e.target.options.length - 1);
+              noteEl.textContent = count + ' indicator' + (count === 1 ? '' : 's') +
+                (d.substrand ? ' for this sub-strand' : d.strand ? ' for this strand' : '') + '.';
+            }
+          }
+          return;
+        }
         renderTopics();
         return;
       }
@@ -345,21 +375,21 @@
       if (!k) return;
       setDraft(k, e.target.value);
       if (k === 'country') { buildForm(); return; }
-      if (k === 'level') { syncSubjectList(); return; }
+      if (k === 'level') {
+        pruneTopicDraft(
+          $('#f_country') ? $('#f_country').value : TM.settings().country,
+          e.target.value,
+          $('#f_subject') ? $('#f_subject').value.trim() : ''
+        );
+        syncSubjectList();
+        return;
+      }
       if (k === 'subject') {
-        const d = draft();
-        const strands = TM.strandsFor(
+        pruneTopicDraft(
           $('#f_country') ? $('#f_country').value : TM.settings().country,
           $('#f_level') ? $('#f_level').value : '',
-          e.target.value
+          e.target.value.trim()
         );
-        if (strands.length && d.strand && !strands.some(s => s.name === d.strand)) {
-          d.strand = '';
-          d.substrand = '';
-          d.strandOwn = false;
-          d.substrandOwn = false;
-          TM.store.set('draft', d);
-        }
         renderTopics();
       }
     });
@@ -371,14 +401,12 @@
         const key = modeBtn.dataset.topic;
         const want = modeBtn.dataset.mode;
         const d = draft();
+        const ctx = topicContext();
         const opts = key === 'strand'
-          ? topicContext().strands.map(s => s.name)
-          : TM.subsFor(
-              $('#f_country') ? $('#f_country').value : TM.settings().country,
-              $('#f_level') ? $('#f_level').value : '',
-              $('#f_subject') ? $('#f_subject').value.trim() : '',
-              d.strand
-            );
+          ? ctx.strands.map(s => s.name)
+          : key === 'substrand'
+            ? TM.subsFor(ctx.country, ctx.level, ctx.subject, d.strand)
+            : (TM.indicatorsFor ? TM.indicatorsFor(ctx.country, ctx.level, ctx.subject, d.strand, d.substrand).map(r => r.label) : []);
         if (want === 'own') {
           d[key + 'Own'] = true;
           if (!d[key] && d[key + 'Prev']) d[key] = d[key + 'Prev'];
@@ -388,7 +416,16 @@
             d[key + 'Prev'] = d[key];
             d[key] = '';
           }
-          if (key === 'strand') { d.substrand = ''; d.substrandOwn = false; }
+          if (key === 'strand') {
+            d.substrand = ''; d.substrandOwn = false;
+            d.indicator = ''; d.indicatorOwn = false;
+          } else if (key === 'substrand') {
+            const inds = TM.indicatorsFor ? TM.indicatorsFor(ctx.country, ctx.level, ctx.subject, d.strand, d.substrand) : [];
+            if (d.indicator && !inds.some(r => r.label === d.indicator)) {
+              d.indicator = '';
+              d.indicatorOwn = false;
+            }
+          }
         }
         TM.store.set('draft', d);
         renderTopics();
@@ -439,6 +476,7 @@
       toast('Deleted', 'good');
     });
 
+    wireIndicators();
     wireChat();
     wireSettings();
 
@@ -474,6 +512,7 @@
   function showView(name) {
     $$('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + name));
     $$('#tabs button').forEach(b => b.classList.toggle('active', b.dataset.view === name));
+    if (name === 'indicators') openIndicatorsView();
     if (name === 'library') renderLibrary();
     if (name === 'assistant') { renderChat(); $('#chatInput').focus(); }
     if (name === 'settings') { hydrateSettings(); refreshStatus(); }
@@ -501,12 +540,42 @@
     });
   }
 
-  /* Strand / sub-strand pickers -------------------------------------- */
+  /* Strand / sub-strand / indicator pickers -------------------------- */
   function topicContext() {
     const country = $('#f_country') ? $('#f_country').value : TM.settings().country;
     const level = $('#f_level') ? $('#f_level').value : '';
     const subject = $('#f_subject') ? $('#f_subject').value.trim() : '';
     return { country: country, level: level, subject: subject, strands: TM.strandsFor(country, level, subject) };
+  }
+
+  function pruneTopicDraft(country, level, subject) {
+    const d = draft();
+    let changed = false;
+    const strands = TM.strandsFor(country, level, subject);
+    if (strands.length && d.strand && !d.strandOwn && !strands.some(s => s.name === d.strand)) {
+      d.strand = '';
+      d.substrand = '';
+      d.indicator = '';
+      d.strandOwn = false;
+      d.substrandOwn = false;
+      d.indicatorOwn = false;
+      changed = true;
+    }
+    const subs = TM.subsFor(country, level, subject, d.strand);
+    if (subs.length && d.substrand && !d.substrandOwn && subs.indexOf(d.substrand) === -1) {
+      d.substrand = '';
+      d.indicator = '';
+      d.substrandOwn = false;
+      d.indicatorOwn = false;
+      changed = true;
+    }
+    const inds = TM.indicatorsFor ? TM.indicatorsFor(country, level, subject, d.strand, d.substrand) : [];
+    if (inds.length && d.indicator && !d.indicatorOwn && !inds.some(r => r.label === d.indicator)) {
+      d.indicator = '';
+      d.indicatorOwn = false;
+      changed = true;
+    }
+    if (changed) TM.store.set('draft', d);
   }
 
   function plainTopicInput(key, d) {
@@ -525,10 +594,14 @@
     if (!ctx.strands.length) return plainTopicInput(key, d);
 
     const isStrand = key === 'strand';
+    const isSub = key === 'substrand';
+    const isInd = key === 'indicator';
     const val = String(d[key] || '');
     const opts = isStrand
       ? ctx.strands.map(s => s.name)
-      : TM.subsFor(ctx.country, ctx.level, ctx.subject, d.strand);
+      : isSub
+        ? TM.subsFor(ctx.country, ctx.level, ctx.subject, d.strand)
+        : (TM.indicatorsFor ? TM.indicatorsFor(ctx.country, ctx.level, ctx.subject, d.strand, d.substrand).map(r => r.label) : []);
 
     if (!opts.length) return plainTopicInput(key, d);
 
@@ -536,9 +609,15 @@
     const mode = own ? 'own' : 'list';
     const listable = opts.indexOf(val) !== -1;
 
+    const emptyOpt = isStrand
+      ? 'Choose a strand…'
+      : isSub
+        ? 'Choose a sub-strand…'
+        : 'Choose an indicator…';
+
     const select =
       '<select id="f_' + key + '" data-role="' + key + '" aria-label="' + TM.esc(f.label) + '">' +
-      '<option value="">' + (isStrand ? 'Choose a strand…' : 'Choose a sub-strand…') + '</option>' +
+      '<option value="">' + emptyOpt + '</option>' +
       opts.map(o => '<option value="' + TM.esc(o) + '"' + (o === val ? ' selected' : '') + '>' + TM.esc(o) + '</option>').join('') +
       '</select>';
 
@@ -554,10 +633,18 @@
       (mode === 'own' ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') + '>✎ Type my own</button>' +
       '</span>';
 
-    const note = isStrand
-      ? '<small class="src">' + (TM.strandSourceFor ? TM.strandSourceFor(ctx.country, ctx.level) : '') +
-        (mode === 'own' ? ' — type any strand or topic you need.' : '') + '</small>'
-      : '';
+    let note = '';
+    if (isStrand) {
+      note = '<small class="src">' + (TM.strandSourceFor ? TM.strandSourceFor(ctx.country, ctx.level) : '') +
+        (mode === 'own' ? ' — type any strand or topic you need.' : '') + '</small>';
+    } else if (isInd) {
+      note = mode === 'own'
+        ? '<small class="src">Type any indicator code or learning outcome you need.</small>'
+        : '<small class="src" data-ind-note>' + (val
+            ? TM.esc(val)
+            : (opts.length + ' indicator' + (opts.length === 1 ? '' : 's') +
+               (d.substrand ? ' for this sub-strand' : d.strand ? ' for this strand' : '') + '.')) + '</small>';
+    }
 
     return '<div class="fld wide topic">' +
       '<span>' + TM.esc(f.label) + (f.req ? '<em>*</em>' : '') + toggle + '</span>' +
@@ -570,13 +657,23 @@
     const d = draft();
     const a = $('#slot-strand');
     const b = $('#slot-substrand');
+    const c = $('#slot-indicator');
     if (a) a.innerHTML = topicFieldHtml('strand', d);
     if (b) b.innerHTML = topicFieldHtml('substrand', d);
+    if (c) c.innerHTML = topicFieldHtml('indicator', d);
   }
 
   function renderSubstrandOnly() {
+    const d = draft();
     const b = $('#slot-substrand');
-    if (b) b.innerHTML = topicFieldHtml('substrand', draft());
+    const c = $('#slot-indicator');
+    if (b) b.innerHTML = topicFieldHtml('substrand', d);
+    if (c) c.innerHTML = topicFieldHtml('indicator', d);
+  }
+
+  function renderIndicatorOnly() {
+    const c = $('#slot-indicator');
+    if (c) c.innerHTML = topicFieldHtml('indicator', draft());
   }
 
   function fieldHtml(key, d) {
@@ -639,7 +736,7 @@
     $('#formTitle').textContent = t.label;
     $('#formBlurb').textContent = t.blurb;
 
-    const keys = ['country', 'level', 'subject', 'strand', 'substrand']
+    const keys = ['country', 'level', 'subject', 'strand', 'substrand', 'indicator']
       .concat(t.fields || [])
       .concat(['language', 'extra']);
 
@@ -649,8 +746,9 @@
         html += '<div class="topic-fields">' +
           '<div class="slot" id="slot-strand"></div>' +
           '<div class="slot" id="slot-substrand"></div>' +
+          '<div class="slot" id="slot-indicator"></div>' +
           '</div>';
-      } else if (k === 'substrand') {
+      } else if (k === 'substrand' || k === 'indicator') {
         /* rendered inside the topic-fields wrapper above */
       } else {
         html += fieldHtml(k, d);
@@ -750,9 +848,9 @@
 
   function AI_hint() {
     const s = TM.settings();
-    if (s.mode === 'cloud') return 'Using the cloud key from Settings.';
+    if (s.mode === 'cloud') return 'Using the built-in Cloud AI.';
     if (s.mode === 'ollama') return 'Using Ollama on this computer.';
-    return s.cloudKey ? 'Using Ollama if available, otherwise the cloud key.' : 'Using Ollama on this computer.';
+    return 'Using the built-in Cloud AI, or Ollama if offline.';
   }
 
   function focusField(key, msg) {
@@ -774,7 +872,211 @@
 
   function displayError(msg) {
     $('#doc').innerHTML = '<div class="error-box"><b>Could not generate</b>' + TM.esc(msg) +
-      '<div class="tiny" style="margin-top:8px">Check the AI source in Settings. Tip: with Ollama running you can work fully offline.</div></div>';
+      '<div class="tiny" style="margin-top:8px">Check the AI source in Settings, or ensure your API key is configured in Settings &gt; Secrets.</div></div>';
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Indicators                                                          */
+  /* ------------------------------------------------------------------ */
+  const IND_LEVELS = ['Basic 1', 'Basic 2', 'Basic 3', 'Basic 4', 'Basic 5', 'Basic 6', 'JHS 1', 'JHS 2', 'JHS 3'];
+
+  function openIndicatorsView() {
+    if (!state.ind.inited) {
+      state.ind.inited = true;
+      const lvlEl = $('#indLevel');
+      lvlEl.innerHTML = '<option value="">All classes (Basic 1–JHS 3)</option>' +
+        IND_LEVELS.map(l => '<option value="' + TM.esc(l) + '">' + TM.esc(l) + '</option>').join('');
+      const d = draft();
+      if (d.level && IND_LEVELS.indexOf(d.level) !== -1) lvlEl.value = d.level;
+      syncIndicatorFilters(d.subject || '');
+      if (d.strand && Array.from($('#indStrand').options).some(o => o.value === d.strand)) {
+        $('#indStrand').value = d.strand;
+        syncIndicatorFilters($('#indSubject').value);
+      }
+      if (d.substrand && Array.from($('#indSubstrand').options).some(o => o.value === d.substrand)) {
+        $('#indSubstrand').value = d.substrand;
+      }
+    }
+    renderIndicators();
+  }
+
+  function syncIndicatorFilters(preferredSubject) {
+    const level = $('#indLevel').value;
+    const subjEl = $('#indSubject');
+    const strandEl = $('#indStrand');
+    const subEl = $('#indSubstrand');
+
+    const prevSubj = preferredSubject !== undefined ? preferredSubject : subjEl.value;
+    const prevStrand = strandEl.value;
+    const prevSub = subEl.value;
+
+    const meta = TM.browseIndicators ? TM.browseIndicators({
+      country: 'Ghana — GES / NaCCA',
+      level: level,
+      subject: prevSubj,
+      strand: prevStrand
+    }) : { subjects: [], strands: [], subs: [] };
+
+    subjEl.innerHTML = '<option value="">All subjects</option>' +
+      meta.subjects.map(s => '<option value="' + TM.esc(s) + '">' + TM.esc(s) + '</option>').join('');
+    subjEl.value = meta.subjects.indexOf(prevSubj) !== -1 ? prevSubj : '';
+
+    const activeSubj = subjEl.value;
+    const meta2 = (TM.browseIndicators && activeSubj) ? TM.browseIndicators({
+      country: 'Ghana — GES / NaCCA',
+      level: level,
+      subject: activeSubj,
+      strand: prevStrand
+    }) : { strands: [], subs: [] };
+
+    strandEl.innerHTML = '<option value="">All strands</option>' +
+      meta2.strands.map(s => '<option value="' + TM.esc(s) + '">' + TM.esc(s) + '</option>').join('');
+    strandEl.disabled = !activeSubj || !meta2.strands.length;
+    strandEl.value = meta2.strands.indexOf(prevStrand) !== -1 ? prevStrand : '';
+
+    const activeStrand = strandEl.value;
+    const meta3 = (TM.browseIndicators && activeSubj && activeStrand) ? TM.browseIndicators({
+      country: 'Ghana — GES / NaCCA',
+      level: level,
+      subject: activeSubj,
+      strand: activeStrand
+    }) : { subs: [] };
+
+    subEl.innerHTML = '<option value="">All sub-strands</option>' +
+      meta3.subs.map(s => '<option value="' + TM.esc(s) + '">' + TM.esc(s) + '</option>').join('');
+    subEl.disabled = !activeStrand || !meta3.subs.length;
+    subEl.value = meta3.subs.indexOf(prevSub) !== -1 ? prevSub : '';
+  }
+
+  function renderIndicators() {
+    const level = $('#indLevel').value;
+    const subject = $('#indSubject').value;
+    const strand = $('#indStrand').value;
+    const sub = $('#indSubstrand').value;
+    const query = $('#indSearch').value.trim();
+
+    const res = TM.browseIndicators ? TM.browseIndicators({
+      country: 'Ghana — GES / NaCCA',
+      level: level,
+      subject: subject,
+      strand: strand,
+      sub: sub,
+      query: query
+    }) : { rows: [] };
+
+    state.ind.rows = res.rows;
+    const total = res.rows.length;
+    const shown = res.rows.slice(0, state.ind.limit);
+
+    $('#indSummary').textContent = total
+      ? (shown.length < total
+          ? 'Showing ' + shown.length + ' of ' + total + ' indicators — use filters or search to narrow.'
+          : total + ' indicator' + (total === 1 ? '' : 's') + ' · Ghana NaCCA')
+      : 'No matching indicators.';
+
+    const host = $('#indList');
+    if (!total) {
+      host.innerHTML = '<div class="empty"><b>No indicators match</b>Try clearing a filter or searching a different keyword.</div>';
+      return;
+    }
+
+    let html = shown.map((r, i) => (
+      '<article class="ind-card" data-ind-i="' + i + '">' +
+        '<div class="ind-card-head">' +
+          '<span class="ind-code">' + TM.esc(r.code) + '</span>' +
+          '<span class="ind-path">' + TM.esc([r.level, r.subject, r.strand, r.sub].filter(Boolean).join(' › ')) + '</span>' +
+        '</div>' +
+        '<p class="ind-text">' + TM.esc(r.text) + '</p>' +
+        '<div class="ind-actions">' +
+          '<button type="button" class="btn sm primary" data-ind-use="' + i + '">Use in Create</button>' +
+          '<button type="button" class="btn sm" data-ind-copy="' + i + '">Copy</button>' +
+        '</div>' +
+      '</article>'
+    )).join('');
+
+    if (shown.length < total) {
+      html += '<div class="ind-more"><button type="button" class="btn sm" id="indMoreBtn">Show more (' + (total - shown.length) + ' remaining)</button></div>';
+    }
+    host.innerHTML = html;
+  }
+
+  function wireIndicators() {
+    $('#indLevel').addEventListener('change', () => {
+      state.ind.limit = 100;
+      syncIndicatorFilters();
+      renderIndicators();
+    });
+    $('#indSubject').addEventListener('change', () => {
+      state.ind.limit = 100;
+      $('#indStrand').value = '';
+      $('#indSubstrand').value = '';
+      syncIndicatorFilters();
+      renderIndicators();
+    });
+    $('#indStrand').addEventListener('change', () => {
+      state.ind.limit = 100;
+      $('#indSubstrand').value = '';
+      syncIndicatorFilters();
+      renderIndicators();
+    });
+    $('#indSubstrand').addEventListener('change', () => {
+      state.ind.limit = 100;
+      renderIndicators();
+    });
+    $('#indSearch').addEventListener('input', () => {
+      state.ind.limit = 100;
+      renderIndicators();
+    });
+    $('#indReset').addEventListener('click', () => {
+      $('#indLevel').value = '';
+      $('#indSubject').value = '';
+      $('#indStrand').value = '';
+      $('#indSubstrand').value = '';
+      $('#indSearch').value = '';
+      state.ind.limit = 100;
+      syncIndicatorFilters('');
+      renderIndicators();
+    });
+    $('#indList').addEventListener('click', async e => {
+      if (e.target.id === 'indMoreBtn') {
+        state.ind.limit += 150;
+        renderIndicators();
+        return;
+      }
+      const copyBtn = e.target.closest('[data-ind-copy]');
+      if (copyBtn) {
+        const item = state.ind.rows[Number(copyBtn.dataset.indCopy)];
+        if (!item) return;
+        const ok = await TM.copyText(item.label);
+        toast(ok ? 'Indicator copied' : 'Copy failed', ok ? 'good' : 'bad');
+        return;
+      }
+      const useBtn = e.target.closest('[data-ind-use]');
+      if (useBtn) {
+        const item = state.ind.rows[Number(useBtn.dataset.indUse)];
+        if (!item) return;
+        const d = draft();
+        d.country = 'Ghana — GES / NaCCA';
+        d.level = item.level;
+        d.subject = item.subject;
+        d.strand = item.strand;
+        d.strandOwn = false;
+        d.substrand = item.sub;
+        d.substrandOwn = false;
+        d.indicator = item.label;
+        d.indicatorOwn = false;
+        const strands = TM.strandsFor(d.country, d.level, d.subject);
+        if (strands.length && !strands.some(s => s.name === d.strand)) d.strandOwn = true;
+        const subs = TM.subsFor(d.country, d.level, d.subject, d.strand);
+        if (subs.length && subs.indexOf(d.substrand) === -1) d.substrandOwn = true;
+        const inds = TM.indicatorsFor ? TM.indicatorsFor(d.country, d.level, d.subject, d.strand, d.substrand) : [];
+        if (inds.length && !inds.some(r => r.label === d.indicator)) d.indicatorOwn = true;
+        TM.store.set('draft', d);
+        buildForm();
+        showView('create');
+        toast('Loaded ' + item.code + ' into Create', 'good');
+      }
+    });
   }
 
   /* ------------------------------------------------------------------ */
@@ -939,28 +1241,12 @@
     $$('#modeRow input').forEach(r => { r.checked = r.value === S.mode; });
     $('#setOllamaUrl').value = S.ollamaUrl;
     $('#setOllamaModel').value = S.ollamaModel;
-    $('#setCloudBase').value = S.cloudBase;
-    $('#setCloudKey').value = S.cloudKey;
-    $('#setCloudModel').value = S.cloudModel;
     $('#setTheme').value = S.theme;
 
     $('#setCountry').innerHTML = window.CURRICULA.map(c =>
       '<option' + (c.name === S.country ? ' selected' : '') + '>' + TM.esc(c.name) + '</option>').join('');
     $('#setLanguage').innerHTML = window.LANGUAGES.map(l =>
       '<option' + (l === S.language ? ' selected' : '') + '>' + TM.esc(l) + '</option>').join('');
-
-    const preset = $('#setCloudPreset');
-    preset.innerHTML = Object.keys(TM.PRESETS).map(k =>
-      '<option value="' + k + '"' + (k === S.cloudPreset ? ' selected' : '') + '>' + TM.esc(TM.PRESETS[k].label) + '</option>').join('');
-
-    updateKeyHint();
-  }
-
-  function updateKeyHint() {
-    const p = TM.PRESETS[$('#setCloudPreset').value] || TM.PRESETS.custom;
-    $('#keyHint').innerHTML = p.keyUrl
-      ? 'Get a free key: <a href="' + p.keyUrl + '" target="_blank" rel="noopener">' + p.keyUrl.replace(/^https?:\/\//, '') + '</a>. The key is kept in this browser only.'
-      : 'Any provider that speaks the OpenAI chat-completions format works.';
   }
 
   function wireSettings() {
@@ -989,27 +1275,9 @@
 
     bind('#setOllamaUrl', 'ollamaUrl');
     bind('#setOllamaModel', 'ollamaModel');
-    bind('#setCloudBase', 'cloudBase');
-    bind('#setCloudKey', 'cloudKey');
-    bind('#setCloudModel', 'cloudModel');
     bind('#setCountry', 'country');
     bind('#setLanguage', 'language');
     bind('#setTheme', 'theme');
-
-    $('#setCloudPreset').addEventListener('change', () => {
-      const key = $('#setCloudPreset').value;
-      const p = TM.PRESETS[key];
-      if (p && key !== 'custom') {
-        $('#setCloudBase').value = p.base;
-        $('#setCloudModel').value = p.model;
-        TM.saveSettings({ cloudPreset: key, cloudBase: p.base, cloudModel: p.model });
-        TM.saveSettings({ cloudPreset: key });
-      } else {
-        TM.saveSettings({ cloudPreset: key });
-      }
-      updateKeyHint();
-      refreshStatus();
-    });
 
     $('#btnTestOllama').addEventListener('click', async () => {
       const res = $('#resOllama');
@@ -1038,15 +1306,14 @@
     $('#btnTestCloud').addEventListener('click', async () => {
       const res = $('#resCloud');
       res.textContent = 'Checking…';
-      const s = TM.settings();
       try {
-        const models = await TM.ai.testCloud(s);
-        res.textContent = models.length ? 'Connected — ' + models.length + ' model(s)' : 'Connected';
-        toast('Cloud key works', 'good');
+        const info = await TM.ai.testCloud();
+        res.textContent = 'Connected' + (info.model ? ' — ' + info.model : '');
+        toast('Built-in Cloud AI ready', 'good');
         refreshStatus();
       } catch (e) {
         res.textContent = e.message;
-        toast('Cloud key test failed', 'bad');
+        toast('Built-in Cloud AI not ready', 'bad');
       }
     });
 
@@ -1056,7 +1323,7 @@
         version: 1,
         exportedAt: new Date().toISOString(),
         library: state.library,
-        settings: Object.assign({}, TM.settings(), { cloudKey: '' })
+        settings: TM.settings()
       };
       TM.download('teachmate-backup-' + new Date().toISOString().slice(0, 10) + '.json',
         JSON.stringify(payload, null, 2), 'application/json');
@@ -1096,7 +1363,7 @@
     });
 
     $('#btnClear').addEventListener('click', () => {
-      if (!confirm('Delete all saved work in this browser? Your AI settings and API key stay.')) return;
+      if (!confirm('Delete all saved work in this browser? Your AI settings stay.')) return;
       state.library = [];
       TM.store.set('library', []);
       TM.store.remove('draft');
@@ -1125,9 +1392,10 @@
 
     const set = $('#setStatus');
     const parts = [];
+    if (st.cloud.ok) parts.push('Cloud AI ready' + (st.cloud.model ? ' · ' + st.cloud.model : ''));
+    else if (st.cloud.error) parts.push('Cloud AI not configured');
     if (st.ollama.ok) parts.push('Ollama ready' + (st.ollama.model ? ' · ' + st.ollama.model : ''));
     else if (st.ollama.error) parts.push('Ollama offline');
-    if (st.cloud.ok) parts.push('Cloud key saved');
 
     $('#ollamaModels').innerHTML = st.ollama.models.map(m => '<option value="' + TM.esc(m) + '"></option>').join('');
     if (st.ollama.ok && !TM.settings().ollamaModel && st.ollama.model) {
@@ -1135,16 +1403,16 @@
       $('#setOllamaModel').value = st.ollama.model;
     }
 
-    if (st.ollama.ok || st.cloud.ok) {
+    if (st.cloud.ok || st.ollama.ok) {
       chip.classList.add('ok');
-      label.textContent = st.ollama.ok ? ('Ollama · ' + (st.ollama.model || 'ready')) : ('Cloud · ' + (st.cloud.model || 'ready'));
+      label.textContent = st.cloud.ok ? ('Cloud AI · ' + (st.cloud.model || 'ready')) : ('Ollama · ' + (st.ollama.model || 'ready'));
     } else {
       chip.classList.add('bad');
       label.textContent = 'Set up AI in Settings';
     }
 
     if (set) {
-      set.className = 'chip ' + ((st.ollama.ok || st.cloud.ok) ? 'ok' : 'bad');
+      set.className = 'chip ' + ((st.cloud.ok || st.ollama.ok) ? 'ok' : 'bad');
       set.querySelector('span:last-child').textContent = parts.join(' · ') || 'No provider ready';
     }
   }

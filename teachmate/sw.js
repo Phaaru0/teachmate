@@ -1,6 +1,6 @@
 /* TeachMate service worker — app shell only.
    AI requests go to localhost:11434 or the cloud API and are never cached. */
-const VERSION = 'teachmate-v3';
+const VERSION = 'teachmate-v5';
 const ASSETS = [
   './',
   'index.html',
@@ -9,6 +9,7 @@ const ASSETS = [
   'assets/styles.css',
   'assets/data.js',
   'assets/curriculum.js',
+  'assets/indicators.js',
   'assets/core.js',
   'assets/markdown.js',
   'assets/ai.js',
@@ -37,6 +38,7 @@ self.addEventListener('fetch', event => {
 
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith('/api/')) return;
 
   event.respondWith(
     caches.match(req, { ignoreSearch: true }).then(cached => {

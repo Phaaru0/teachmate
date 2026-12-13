@@ -1,0 +1,17 @@
+{
+  "name": "teachmate",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Free teacher toolkit for generating classroom-ready curriculum materials.",
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js",
+    "build": "node -e \"console.log('Static site ready')\"",
+    "lint": "node --check server.js teachmate/sw.js teachmate/assets/ai.js teachmate/assets/app.js teachmate/assets/core.js teachmate/assets/curriculum.js teachmate/assets/data.js teachmate/assets/indicators.js teachmate/assets/markdown.js"
+  },
+  "dependencies": {
+    "@google/genai": "^3.9.0",
+    "express": "^4.21.2"
+  }
+}

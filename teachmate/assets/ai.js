@@ -1,8 +1,8 @@
 /* TeachMate — AI layer
-   Two free providers:
-   1) Ollama running on this computer (offline)  POST {url}/api/chat
-   2) Any OpenAI-compatible free API (online)    POST {base}/chat/completions
-   Auto mode prefers Ollama and falls back to the cloud key. */
+   Two providers:
+   1) Built-in server-side AI (online)            POST /api/ai/stream
+   2) Ollama running on this computer (offline)    POST {url}/api/chat
+   Auto mode uses the built-in Cloud AI when available and falls back to Ollama. */
 (function () {
   'use strict';
 
@@ -91,46 +91,28 @@
     }
   }
 
-  function cloudHeaders(s) {
-    const h = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + s.cloudKey };
-    if (/openrouter\.ai/i.test(s.cloudBase)) {
-      h['HTTP-Referer'] = location.origin || 'http://localhost';
-      h['X-Title'] = 'TeachMate';
-    }
-    return h;
-  }
-
-  async function* cloudStream(s, messages, temperature, signal) {
-    const base = trimSlash(s.cloudBase);
-    if (!base) throw fail('No cloud base URL set. Open Settings.');
-    if (!s.cloudKey) throw fail('No cloud API key set. Open Settings.');
-    if (!s.cloudModel) throw fail('No cloud model set. Open Settings.');
-
+  async function* cloudStream(messages, signal) {
     let r;
     try {
-      r = await fetch(base + '/chat/completions', {
+      r = await fetch('/api/ai/stream', {
         method: 'POST',
-        headers: cloudHeaders(s),
+        headers: { 'Content-Type': 'application/json' },
         signal,
-        body: JSON.stringify({
-          model: s.cloudModel,
-          messages,
-          temperature,
-          stream: true,
-          max_tokens: 4096
-        })
+        body: JSON.stringify({ messages })
       });
     } catch (e) {
-      throw fail('Could not reach ' + base + ' (' + e.message + '). Check your internet connection or the base URL.');
+      throw fail('Could not reach the built-in AI service (' + e.message + ').');
     }
 
     if (!r.ok) {
-      let detail = '';
-      try { detail = (await r.text()).slice(0, 400); } catch (e) {}
-      if (r.status === 401 || r.status === 403) throw fail('API key rejected (HTTP ' + r.status + '). Check the key in Settings.');
-      if (r.status === 404) throw fail('Model "' + s.cloudModel + '" not found at this provider (HTTP 404).');
-      if (r.status === 429) throw fail('Free-tier rate limit reached. Wait a minute or switch to Ollama.');
-      throw fail('Cloud error ' + r.status + (detail ? ' — ' + detail : ''));
+      let msg = '';
+      try {
+        const j = await r.json();
+        msg = j && j.error ? j.error : '';
+      } catch (e) {
+        try { msg = (await r.text()).slice(0, 300); } catch (err) {}
+      }
+      throw fail(msg || ('Cloud AI error (HTTP ' + r.status + ')'));
     }
 
     const reader = r.body.getReader();
@@ -151,9 +133,7 @@
         let j;
         try { j = JSON.parse(line); } catch (e) { continue; }
         if (j.error) throw fail(String(j.error.message || j.error));
-        const choice = j.choices && j.choices[0];
-        const c = choice && ((choice.delta && choice.delta.content) || (choice.message && choice.message.content));
-        if (c) yield c;
+        if (j.text) yield j.text;
       }
     }
   }
@@ -161,7 +141,7 @@
   function providerOrder(s) {
     if (s.mode === 'ollama') return ['ollama'];
     if (s.mode === 'cloud') return ['cloud'];
-    return s.cloudKey ? ['ollama', 'cloud'] : ['ollama'];
+    return ['cloud', 'ollama'];
   }
 
   async function* stream(messages, opts) {
@@ -176,20 +156,27 @@
       try {
         const gen = p === 'ollama'
           ? ollamaStream(s, messages, temperature, signal)
-          : cloudStream(s, messages, temperature, signal);
+          : cloudStream(messages, signal);
         for await (const chunk of gen) {
           emitted = true;
           yield chunk;
         }
         if (emitted) return;
-        errors.push((p === 'ollama' ? 'Ollama' : 'Cloud') + ': returned an empty response');
+        errors.push((p === 'ollama' ? 'Ollama' : 'Cloud AI') + ': returned an empty response');
       } catch (e) {
-        errors.push((p === 'ollama' ? 'Ollama' : 'Cloud') + ': ' + (e.message || e));
+        if (e && e.name === 'AbortError') throw e;
+        errors.push((p === 'ollama' ? 'Ollama' : 'Cloud AI') + ': ' + (e.message || e));
         if (emitted) throw fail(errors.join(' · '));
       }
     }
 
-    throw fail(errors.join(' · ') || 'No AI provider is set up. Open Settings to connect Ollama or add a free API key.');
+    throw fail(errors.join(' · ') || 'No AI provider is available. Check Settings.');
+  }
+
+  async function cloudStatus(ms) {
+    const r = await withTimeout(fetch('/api/ai/status'), ms || 3000);
+    if (!r.ok) throw fail('HTTP ' + r.status);
+    return await r.json();
   }
 
   async function status() {
@@ -197,12 +184,23 @@
     const out = {
       mode: s.mode,
       ollama: { ok: false, models: [], model: s.ollamaModel, error: '' },
-      cloud: { ok: !!s.cloudKey, model: s.cloudModel, error: s.cloudKey ? '' : 'No key saved' }
+      cloud: { ok: false, model: '', error: '' }
     };
+
+    if (s.mode !== 'ollama') {
+      try {
+        const c = await cloudStatus(3000);
+        out.cloud.ok = !!(c && c.ok);
+        out.cloud.model = (c && c.model) || '';
+        if (!out.cloud.ok) out.cloud.error = 'API key not set in Settings > Secrets';
+      } catch (e) {
+        out.cloud.error = e.message;
+      }
+    }
 
     if (s.mode !== 'cloud') {
       try {
-        const models = await ollamaTags(s.ollamaUrl, 1800);
+        const models = await ollamaTags(s.ollamaUrl, 1500);
         out.ollama.ok = true;
         out.ollama.models = models;
         out.ollama.model = s.ollamaModel || pickModel(models);
@@ -214,25 +212,12 @@
     return out;
   }
 
-  async function testCloud(s) {
-    const base = trimSlash(s.cloudBase);
-    if (!base) throw fail('Set a base URL first.');
-    if (!s.cloudKey) throw fail('Paste an API key first.');
-    let r;
-    try {
-      r = await fetch(base + '/models', { headers: { Authorization: 'Bearer ' + s.cloudKey } });
-    } catch (e) {
-      throw fail('Network or CORS problem: ' + e.message);
+  async function testCloud() {
+    const c = await cloudStatus(4000);
+    if (!c || !c.ok) {
+      throw fail('Built-in AI is waiting for an API key in Settings > Secrets.');
     }
-    if (!r.ok) {
-      let t = '';
-      try { t = (await r.text()).slice(0, 220); } catch (e) {}
-      throw fail('HTTP ' + r.status + (t ? ' — ' + t : ''));
-    }
-    let j = null;
-    try { j = await r.json(); } catch (e) {}
-    const models = ((j && (j.data || j.models)) || []).map(m => m.id || m.name).filter(Boolean);
-    return models;
+    return c;
   }
 
   TM.ai = { stream, status, testCloud, ollamaTags, pickModel };

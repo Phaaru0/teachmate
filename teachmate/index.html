@@ -38,6 +38,7 @@
 
 <nav class="tabs" id="tabs">
   <button type="button" data-view="create" class="active">Create</button>
+  <button type="button" data-view="indicators">Indicators</button>
   <button type="button" data-view="library">Library</button>
   <button type="button" data-view="assistant">Ask</button>
   <button type="button" data-view="settings">Settings</button>
@@ -54,7 +55,7 @@
 
     <div id="typeGrid" class="type-grid"></div>
 
-    <form id="genForm" class="panel" autocomplete="off">
+    <form id="genForm" class="panel" autocomplete="off" novalidate>
       <div class="panel-head">
         <h2 id="formTitle">Lesson Notes</h2>
         <span id="formBlurb" class="muted tiny"></span>
@@ -82,6 +83,44 @@
       </div>
       <div id="doc" class="doc"></div>
     </article>
+  </section>
+
+  <!-- ============ INDICATORS ============ -->
+  <section id="view-indicators" class="view">
+    <div class="view-head">
+      <div>
+        <h1>Indicators</h1>
+        <p>Browse official Ghana NaCCA learning indicators by class, subject, strand and sub-strand.</p>
+      </div>
+      <input id="indSearch" class="search" type="search" placeholder="Search code or keyword…">
+    </div>
+
+    <div class="panel ind-filters">
+      <div class="ind-grid">
+        <label class="fld">
+          <span>Class / level</span>
+          <select id="indLevel"></select>
+        </label>
+        <label class="fld">
+          <span>Subject</span>
+          <select id="indSubject"></select>
+        </label>
+        <label class="fld">
+          <span>Strand</span>
+          <select id="indStrand"></select>
+        </label>
+        <label class="fld">
+          <span>Sub-strand</span>
+          <select id="indSubstrand"></select>
+        </label>
+      </div>
+      <div class="ind-bar">
+        <span id="indSummary" class="tiny"></span>
+        <button id="indReset" class="btn sm ghost" type="button">Reset filters</button>
+      </div>
+    </div>
+
+    <div id="indList" class="ind-list"></div>
   </section>
 
   <!-- ============ LIBRARY ============ -->
@@ -126,7 +165,7 @@
       <div class="modes" id="modeRow">
         <label class="mode">
           <input type="radio" name="mode" value="auto">
-          <div><b>Auto</b><small>Use Ollama when it is running, otherwise the cloud key</small></div>
+          <div><b>Auto</b><small>Use built-in Cloud AI when online, or Ollama offline</small></div>
         </label>
         <label class="mode">
           <input type="radio" name="mode" value="ollama">
@@ -134,7 +173,7 @@
         </label>
         <label class="mode">
           <input type="radio" name="mode" value="cloud">
-          <div><b>Cloud only</b><small>Free API key, works anywhere with internet</small></div>
+          <div><b>Cloud only</b><small>Built-in server AI, works anywhere with internet</small></div>
         </label>
       </div>
 
@@ -155,24 +194,13 @@
           <p class="tiny">One-time setup: install Ollama from ollama.com, then run <code>ollama pull llama3.2</code> in a terminal. Keep Ollama running while you use TeachMate.</p>
         </div>
         <div class="sub">
-          <h3>Free cloud API</h3>
-          <label class="fld"><span>Provider preset</span>
-            <select id="setCloudPreset"></select>
-          </label>
-          <label class="fld"><span>Base URL</span>
-            <input id="setCloudBase" type="url" placeholder="https://…/v1">
-          </label>
-          <label class="fld"><span>API key</span>
-            <input id="setCloudKey" type="password" placeholder="Paste key — stored only in this browser">
-          </label>
-          <label class="fld"><span>Model</span>
-            <input id="setCloudModel" placeholder="gemini-2.0-flash">
-          </label>
+          <h3>Built-in Cloud AI</h3>
+          <p class="tiny">Uses the app's built-in server AI connection — no manual provider configuration needed.</p>
           <div class="row wrap">
             <button id="btnTestCloud" class="btn sm" type="button">Test connection</button>
             <span id="resCloud" class="tiny"></span>
           </div>
-          <p id="keyHint" class="tiny"></p>
+          <p class="tiny">Powered by the server-side Gemini integration. If it is unavailable, check your API key in the hosting <b>Settings &gt; Secrets</b> panel or switch to Ollama.</p>
         </div>
       </div>
     </div>
@@ -233,6 +261,7 @@
 
 <script src="assets/data.js"></script>
 <script src="assets/curriculum.js"></script>
+<script src="assets/indicators.js"></script>
 <script src="assets/core.js"></script>
 <script src="assets/markdown.js"></script>
 <script src="assets/ai.js"></script>
