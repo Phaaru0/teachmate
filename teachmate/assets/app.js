@@ -11,7 +11,7 @@
   /* ------------------------------------------------------------------ */
   const TYPES = [
     { id: 'notes', label: 'Lesson Notes', icon: '📘', blurb: 'Full notes with phases, examples and assessment', fields: ['periods', 'periodLen', 'classSize'] },
-    { id: 'plan', label: 'Lesson Plan', icon: '🗒️', blurb: 'GES-style plan table with competencies', fields: ['periods', 'periodLen', 'classSize'] },
+    { id: 'plan', label: 'Lesson Plan', icon: '🗒️', blurb: 'GES Weekly Lesson Notes template with phases', fields: ['term', 'week', 'day', 'weekEnding', 'lessonNum', 'periods', 'periodLen', 'classSize', 'teacher'] },
     { id: 'scheme', label: 'Scheme of Learning', icon: '📅', blurb: 'Week-by-week scheme of work for the term', fields: ['term', 'weekStart', 'weeks'] },
     { id: 'quiz', label: 'Quiz / Class Test', icon: '✍️', blurb: 'MCQ, short answer and true/false with answers', fields: ['count', 'marks', 'difficulty'] },
     { id: 'exam', label: 'Exam + Marking Scheme', icon: '📝', blurb: 'End-of-term paper with full marking scheme', fields: ['marks', 'duration', 'difficulty'] },
@@ -27,11 +27,30 @@
     substrand: { label: 'Sub-strand (optional)', type: 'topic', wide: true, ph: 'e.g. Fractions, Decimals and Percentages' },
     indicator: { label: 'Indicator (optional)', type: 'topic', wide: true, ph: 'e.g. B7.1.3.1.1 — Determine and recall percentages and decimals of benchmark fractions' },
     term: { label: 'Term', type: 'select', opts: () => ['Term 1', 'Term 2', 'Term 3'] },
+    week: { label: 'Week number', type: 'number', value: 1, min: 1, max: 14 },
+    day: {
+      label: 'Day / Weekly coverage',
+      type: 'select',
+      value: 'Entire Week (Monday – Friday · 5 lessons)',
+      opts: () => [
+        'Entire Week (Monday – Friday · 5 lessons)',
+        'Entire Week (4 lessons · Mon, Tue, Thu, Fri)',
+        'Entire Week (3 lessons · Mon, Wed, Fri)',
+        'Monday',
+        'Tuesday',
+        'Wednesday',
+        'Thursday',
+        'Friday'
+      ]
+    },
+    weekEnding: { label: 'Week ending (optional)', type: 'input', ph: 'e.g. Friday, 6 November 2026' },
+    lessonNum: { label: 'Lesson (optional)', type: 'input', ph: 'e.g. 1 of 4' },
     weeks: { label: 'Number of weeks', type: 'number', value: 12, min: 1, max: 14 },
     weekStart: { label: 'Start at week', type: 'number', value: 1, min: 1, max: 14 },
     periods: { label: 'Number of periods', type: 'number', value: 1, min: 1, max: 8 },
     periodLen: { label: 'Period length (minutes)', type: 'number', value: 40, min: 20, max: 120 },
     classSize: { label: 'Class size (learners)', type: 'number', value: 40, min: 5, max: 150 },
+    teacher: { label: 'Teacher name (optional)', type: 'input', ph: 'e.g. Mohammed Farudeen' },
     count: { label: 'Number of questions', type: 'number', value: 10, min: 3, max: 40 },
     marks: { label: 'Total marks', type: 'number', value: 50, min: 10, max: 100 },
     duration: { label: 'Exam duration (minutes)', type: 'number', value: 90, min: 20, max: 240 },
@@ -101,24 +120,107 @@
           'Class size: ' + num(f.classSize, 40) + ' learners.'
         ].join('\n');
 
-      case 'plan':
-        return [
-          'Write a LESSON PLAN a head teacher can sign, in the standard African school format.',
+      case 'plan': {
+        const y = new Date().getFullYear();
+        const acadYear = y + '/' + (y + 1) + ' Academic Year';
+        const p1 = Math.max(5, Math.round(minutes * 0.15 / 5) * 5);
+        const p3 = Math.max(5, Math.round(minutes * 0.15 / 5) * 5);
+        const p2 = Math.max(10, minutes - p1 - p3);
+        const termVal = f.term || 'Term 1';
+        const weekVal = num(f.week, 1);
+        const dayChoice = f.day || 'Entire Week (Monday – Friday · 5 lessons)';
+        const weekEndVal = f.weekEnding || '-';
+        const teacherVal = f.teacher || '-';
+        const classSizeVal = num(f.classSize, 40);
+
+        let weekDays = null;
+        if (/4 lessons/i.test(dayChoice)) weekDays = ['Monday', 'Tuesday', 'Thursday', 'Friday'];
+        else if (/3 lessons/i.test(dayChoice)) weekDays = ['Monday', 'Wednesday', 'Friday'];
+        else if (/^Entire Week/i.test(dayChoice)) weekDays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
+
+        const blockTemplate = (dayLabel, lessonLabel, isFollowUp) => [
+          '## HEADER',
+          ...(isFollowUp ? [] : [
+            'Academic Year: ' + acadYear,
+            'Term: ' + termVal,
+            'Week: ' + weekVal,
+            'Week Ending: ' + weekEndVal
+          ]),
+          'Day: ' + dayLabel,
+          ...(isFollowUp ? [] : [
+            'Teacher: ' + teacherVal,
+            'Subject: ' + (f.subject || ''),
+            'Class: ' + (f.level || ''),
+            'Class Size: ' + classSizeVal,
+            'Duration: ' + minutes + ' minutes',
+            'Strand: ' + (f.strand || ''),
+            'Sub Strand: ' + (f.substrand || '(state the relevant sub-strand)')
+          ]),
+          'Lesson: ' + lessonLabel,
+          ...(isFollowUp ? [] : [
+            'Content Standard: (state the official code if known and exact content standard statement for this topic)',
+            'Indicator: ' + (f.indicator || '(state the exact indicator code and wording)')
+          ]),
+          'Performance Indicator: Learners can … (clear observable statement for this day\'s lesson)',
+          'Core Competencies: (list 2–4 specific NaCCA core competencies)',
+          'References: (curriculum name, subject curriculum/teacher guide reference — never invent circular numbers)',
+          'Keywords: (3–5 comma-separated lesson keywords)',
           '',
-          'Structure:',
-          '# Lesson Plan — ' + (f.strand || f.subject),
-          'A two-column table with rows: School | Teacher | Class | Subject | Strand | Sub-strand | Content Standard | Indicator | Week Ending | Duration | Class size.',
-          '## Core Competencies and Values — bullet list of 3–5 specific competencies.',
-          '## Learning Objectives — 3 objectives beginning "By the end of the lesson, the learner will be able to…".',
-          '## Teaching and Learning Resources',
-          '## Lesson Development — a table with columns: Phase and Time | Teacher Activity | Learner Activity | Assessment. Phases: Starter, Main teaching (2–3 steps), Conclusion. Total time = ' + minutes + ' minutes over ' + periods + ' period(s).',
-          '## Assessment and Evaluation — 3 questions with expected answers.',
-          '## Differentiation',
-          '## Remarks / Assignment',
-          '## Signature lines — "Teacher:" and "Head teacher:" as plain lines.',
+          '## PHASE 1: STARTER (' + p1 + ' minutes)',
+          '### Learners Activities',
+          '(Brief warm-up or recap activity with 1–2 starter questions.)',
+          '### Resources',
+          '(Leave blank or list specific starter materials if needed.)',
           '',
-          'Class size: ' + num(f.classSize, 40) + ' learners.'
+          '## PHASE 2: NEW LEARNING (' + p2 + ' minutes)',
+          '### Learners Activities',
+          '(Step-by-step teacher modeling, worked examples, guided practice, and pair/group or worksheet tasks with concrete problems, ending with:)',
+          '',
+          '**Assessment:**',
+          '1. ...',
+          '2. ...',
+          '3. ...',
+          '### Resources',
+          '(List concrete low-cost teaching and learning materials used in Phase 2.)',
+          '',
+          '## PHASE 3: REFLECTION (' + p3 + ' minutes)',
+          '### Learners Activities',
+          '**Conclusion:** (How learners share what they learned and teacher recaps the key rule/takeaway.)',
+          '',
+          '**Evaluation:** (Brief notes on what the teacher observes/checks during guided practice and completed work.)',
+          '### Resources',
+          '(Leave blank or list reflection materials if needed.)'
         ].join('\n');
+
+        if (weekDays) {
+          const isLangMulti = /\b(english|ghanaian\s+language|french)\b/i.test(f.subject || '') && !f.substrand && !f.indicator;
+          const langNote = isLangMulti
+            ? [
+                '- IMPORTANT FOR LANGUAGE SUBJECTS: Teach a DIFFERENT curriculum strand on each day across the week (for example: Monday = Oral Language / Listening & Speaking, Tuesday = Reading, Wednesday = Grammar Usage / Writing Conventions, Thursday = Writing, Friday = Extensive Reading / Literature).',
+                '- In EVERY day\'s ## HEADER (Monday through Friday), explicitly include that day\'s own `Strand:`, `Sub Strand:`, `Content Standard:`, and `Indicator:` lines so each daily sheet displays its own strand.'
+              ]
+            : [];
+          return [
+            'Write a complete ' + weekDays.length + '-lesson FULL WEEK GES / NaCCA WEEKLY LESSON NOTES / LESSON PLAN covering ' + weekDays.join(', ') + ' in sequence.',
+            '',
+            'Rules:',
+            '- Output ALL ' + weekDays.length + ' lessons completely from start to finish. Do NOT skip days or write "same as Monday".',
+            '- Progress logically across the week (Lesson 1 introduces the concept with concrete examples, middle lessons build fluency and application, and the final lesson consolidates problem solving/practice).',
+            ...langNote,
+            '- Output ONLY the exact Markdown sections below for each day (no # titles, no extra prose, and do NOT use Markdown pipe tables):',
+            '',
+            weekDays.map((dName, i) => blockTemplate(dName, (i + 1) + ' of ' + weekDays.length, i > 0 && !isLangMulti)).join('\n\n')
+          ].join('\n');
+        }
+
+        return [
+          'Write a complete GES / NaCCA WEEKLY LESSON NOTES / LESSON PLAN in the exact structured format below so it renders into the official bordered table template.',
+          '',
+          'Output ONLY these exact Markdown sections in this exact order (no # title above ## HEADER, no extra sections, and do NOT use Markdown pipe tables):',
+          '',
+          blockTemplate(dayChoice, f.lessonNum || '1 of 4', false)
+        ].join('\n');
+      }
 
       case 'scheme':
         return [
@@ -218,6 +320,11 @@
       ['Sub-strand', f.substrand],
       ['Indicator', f.indicator],
       ['Term', f.term],
+      ['Week', f.week],
+      ['Day', f.day],
+      ['Week ending', f.weekEnding],
+      ['Lesson', f.lessonNum],
+      ['Teacher', f.teacher],
       ['Number of periods', f.periods ? f.periods + ' × ' + num(f.periodLen, 40) + ' minutes' : ''],
       ['Class size', f.classSize ? f.classSize + ' learners' : ''],
       ['Language of instruction', f.language]
@@ -268,7 +375,10 @@
 
   const draft = () => TM.store.get('draft', {});
   const setDraft = (k, v) => { const d = draft(); d[k] = v; TM.store.set('draft', d); };
-  const typeDef = id => TYPES.find(t => t.id === id) || TYPES[0];
+  const typeDef = id => {
+    if (id === 'weekly-scheme') return { id: 'weekly-scheme', label: 'Weekly Scheme', icon: '🗓️', blurb: 'All-subjects weekly learning scheme' };
+    return TYPES.find(t => t.id === id) || TYPES[0];
+  };
 
   /* ------------------------------------------------------------------ */
   /* Boot                                                                */
@@ -303,7 +413,13 @@
     $('#stopBtn').addEventListener('click', stop);
     $('#copyBtn').addEventListener('click', () => copyDoc(state.output));
     $('#saveBtn').addEventListener('click', saveCurrent);
-    $('#printBtn').addEventListener('click', () => TM.printDoc(state.title, state.output));
+    $('#printBtn').addEventListener('click', () => TM.printDoc(state.title, state.output, state.type));
+    $('#pdfBtn').addEventListener('click', () => {
+      TM.downloadPdf(TM.slug(state.title) + '.pdf', state.title, state.output, state.type);
+    });
+    $('#wordBtn').addEventListener('click', () => {
+      TM.downloadWord(TM.slug(state.title) + '.doc', state.title, state.output, state.type);
+    });
     $('#dlBtn').addEventListener('click', () => {
       TM.download(TM.slug(state.title) + '.md', state.output);
     });
@@ -460,9 +576,17 @@
       const it = findLib(state.dlgId);
       if (it) TM.download(TM.slug(it.title) + '.md', it.content);
     });
+    $('#dlgPdf').addEventListener('click', () => {
+      const it = findLib(state.dlgId);
+      if (it) TM.downloadPdf(TM.slug(it.title) + '.pdf', it.title, it.content, it.type);
+    });
+    $('#dlgWord').addEventListener('click', () => {
+      const it = findLib(state.dlgId);
+      if (it) TM.downloadWord(TM.slug(it.title) + '.doc', it.title, it.content, it.type);
+    });
     $('#dlgPrint').addEventListener('click', () => {
       const it = findLib(state.dlgId);
-      if (it) TM.printDoc(it.title, it.content);
+      if (it) TM.printDoc(it.title, it.content, it.type);
     });
     $('#dlgDel').addEventListener('click', () => {
       const it = findLib(state.dlgId);
@@ -512,6 +636,7 @@
   function showView(name) {
     $$('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + name));
     $$('#tabs button').forEach(b => b.classList.toggle('active', b.dataset.view === name));
+    if (name === 'weekly' && TM.weekly && TM.weekly.onOpen) TM.weekly.onOpen();
     if (name === 'indicators') openIndicatorsView();
     if (name === 'library') renderLibrary();
     if (name === 'assistant') { renderChat(); $('#chatInput').focus(); }
@@ -781,7 +906,8 @@
   function titleFor(type, f) {
     const base = typeDef(type).label;
     const topic = f.strand || f.subject || '';
-    return base + ' — ' + f.subject + (topic && topic !== f.subject ? ' · ' + topic : '');
+    const wk = (type === 'plan' && f.week) ? (' · Week ' + f.week) : '';
+    return base + ' — ' + f.subject + wk + (topic && topic !== f.subject ? ' · ' + topic : '');
   }
 
   function confidenceNote(type) {
@@ -821,18 +947,18 @@
         const now = Date.now();
         if (now - lastPaint > 140) {
           lastPaint = now;
-          $('#doc').innerHTML = TM.md(state.output);
+          $('#doc').innerHTML = TM.renderDoc(state.type, state.output);
         }
       }
       state.output = cleanOutput(state.output);
       if (!state.output.trim()) throw new Error('The AI returned nothing. Try again, or switch AI source in Settings.');
-      $('#doc').innerHTML = TM.md(state.output);
+      $('#doc').innerHTML = TM.renderDoc(state.type, state.output);
       toast('Generated — save it if you want to keep it', 'good');
     } catch (err) {
       const aborted = err && (err.name === 'AbortError' || /abort/i.test(err.message || ''));
       if (aborted && state.output.trim()) {
         state.output = cleanOutput(state.output);
-        $('#doc').innerHTML = TM.md(state.output);
+        $('#doc').innerHTML = TM.renderDoc(state.type, state.output);
         toast('Stopped — partial result kept', 'good');
       } else {
         displayError(aborted ? 'Stopped.' : (err.message || 'Something went wrong.'));
@@ -1135,7 +1261,7 @@
     state.dlgId = id;
     $('#dlgTitle').textContent = it.title;
     $('#dlgMeta').textContent = [it.meta, TM.dateShort(it.ts)].filter(Boolean).join(' · ');
-    $('#dlgDoc').innerHTML = TM.md(it.content);
+    $('#dlgDoc').innerHTML = TM.renderDoc(it.type, it.content);
     const dlg = $('#docDialog');
     if (typeof dlg.showModal === 'function') dlg.showModal();
     else dlg.setAttribute('open', '');
@@ -1247,6 +1373,7 @@
       '<option' + (c.name === S.country ? ' selected' : '') + '>' + TM.esc(c.name) + '</option>').join('');
     $('#setLanguage').innerHTML = window.LANGUAGES.map(l =>
       '<option' + (l === S.language ? ' selected' : '') + '>' + TM.esc(l) + '</option>').join('');
+    if ($('#setCloudModel')) $('#setCloudModel').value = S.cloudModel || 'gemini-flash-latest';
   }
 
   function wireSettings() {
@@ -1260,6 +1387,7 @@
 
     const bind = (sel, key, evt) => {
       const el = $(sel);
+      if (!el) return;
       el.addEventListener(evt || 'change', () => {
         const patch = {};
         patch[key] = el.value;
@@ -1275,6 +1403,7 @@
 
     bind('#setOllamaUrl', 'ollamaUrl');
     bind('#setOllamaModel', 'ollamaModel');
+    bind('#setCloudModel', 'cloudModel');
     bind('#setCountry', 'country');
     bind('#setLanguage', 'language');
     bind('#setTheme', 'theme');
@@ -1345,7 +1474,7 @@
           if (state.library.some(x => x.id === it.id || x.content === it.content)) continue;
           state.library.unshift({
             id: it.id || TM.uid(),
-            type: TYPES.some(t => t.id === it.type) ? it.type : 'notes',
+            type: (it.type === 'weekly-scheme' || TYPES.some(t => t.id === it.type)) ? it.type : 'notes',
             title: it.title || 'Untitled',
             meta: it.meta || '',
             content: it.content,
@@ -1437,6 +1566,41 @@
       setTimeout(() => el.remove(), 260);
     }, 3200);
   }
+
+  function saveItemToLibrary(item, silent) {
+    if (!item || !String(item.content || '').trim()) {
+      if (!silent) toast('Nothing to save yet', 'bad');
+      return false;
+    }
+    if (state.library.some(x => x.content === item.content)) {
+      if (!silent) toast('Already saved', 'good');
+      return true;
+    }
+    state.library.unshift({
+      id: TM.uid(),
+      type: item.type || 'notes',
+      title: item.title || 'Untitled',
+      meta: item.meta || '',
+      content: item.content,
+      ts: Date.now()
+    });
+    const ok = TM.store.set('library', state.library);
+    if (!ok) {
+      if (!silent) toast('Could not save — storage is full', 'bad');
+      return false;
+    }
+    renderLibrary();
+    updateLibCount();
+    if (!silent) toast('Saved to library', 'good');
+    return true;
+  }
+
+  TM.host = {
+    systemPrompt: SYSTEM,
+    cleanOutput,
+    toast,
+    saveToLibrary: saveItemToLibrary
+  };
 
   /* ------------------------------------------------------------------ */
   init();

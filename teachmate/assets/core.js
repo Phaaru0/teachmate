@@ -31,6 +31,7 @@
     mode: 'auto',
     ollamaUrl: 'http://localhost:11434',
     ollamaModel: '',
+    cloudModel: 'gemini-flash-latest',
     theme: 'dark',
     country: 'Ghana — GES / NaCCA',
     language: 'English'
@@ -85,8 +86,10 @@
     }
   };
 
-  TM.download = function (filename, text, mime) {
-    const blob = new Blob([text], { type: mime || 'text/markdown;charset=utf-8' });
+  TM.download = function (filename, data, mime) {
+    const blob = (typeof Blob !== 'undefined' && data instanceof Blob)
+      ? data
+      : new Blob([data], { type: mime || 'text/markdown;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;

@@ -93,12 +93,13 @@
 
   async function* cloudStream(messages, signal) {
     let r;
+    const s = TM.settings ? TM.settings() : {};
     try {
       r = await fetch('/api/ai/stream', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         signal,
-        body: JSON.stringify({ messages })
+        body: JSON.stringify({ messages, model: s.cloudModel || undefined })
       });
     } catch (e) {
       throw fail('Could not reach the built-in AI service (' + e.message + ').');
@@ -121,8 +122,7 @@
 
     while (true) {
       const { done, value } = await reader.read();
-      if (done) break;
-      buf += dec.decode(value, { stream: true });
+      buf += done ? dec.decode() : dec.decode(value, { stream: true });
       let idx;
       while ((idx = buf.indexOf('\n')) >= 0) {
         let line = buf.slice(0, idx).trim();
@@ -134,6 +134,22 @@
         try { j = JSON.parse(line); } catch (e) { continue; }
         if (j.error) throw fail(String(j.error.message || j.error));
         if (j.text) yield j.text;
+      }
+      if (done) {
+        let line = buf.trim();
+        if (line && !line.startsWith(':')) {
+          if (line.startsWith('data:')) line = line.slice(5).trim();
+          if (line !== '[DONE]') {
+            try {
+              const j = JSON.parse(line);
+              if (j.error) throw fail(String(j.error.message || j.error));
+              if (j.text) yield j.text;
+            } catch (e) {
+              if (e && e.message && !/JSON/.test(e.message)) throw e;
+            }
+          }
+        }
+        break;
       }
     }
   }
