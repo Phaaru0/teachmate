@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f14">
+<title>TeachMate — Free Teacher Toolkit</title>
+<meta name="description" content="Generate lesson notes, lesson plans, schemes of learning, quizzes, exams and slides for African curricula. Offline with Ollama, online with a free API key. No coins.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="stylesheet" href="assets/styles.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="logo" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 6.5 12 3l9 3.5-9 3.5-9-3.5Z"/>
+        <path d="M6 9.5V15c0 1.7 2.7 3 6 3s6-1.3 6-3V9.5"/>
+        <path d="M21 7v5.5"/>
+      </svg>
+    </span>
+    <div>
+      <b>TeachMate</b>
+      <small>Free teacher toolkit</small>
+    </div>
+  </div>
+  <div class="topbar-actions">
+    <button id="statusChip" class="chip" type="button" title="AI connection status">
+      <span class="dot"></span><span id="statusText">Checking AI…</span>
+    </button>
+    <button id="installBtn" class="btn sm ghost" type="button" hidden>Install</button>
+    <button id="themeBtn" class="icon-btn" type="button" title="Toggle light / dark">☀️</button>
+  </div>
+</header>
+
+<nav class="tabs" id="tabs">
+  <button type="button" data-view="create" class="active">Create</button>
+  <button type="button" data-view="library">Library</button>
+  <button type="button" data-view="assistant">Ask</button>
+  <button type="button" data-view="settings">Settings</button>
+</nav>
+
+<main>
+
+  <!-- ============ CREATE ============ -->
+  <section id="view-create" class="view active">
+    <div class="intro">
+      <h1>What are you preparing?</h1>
+      <p>Pick a resource, type the topic, generate. Curriculum-ready output for your class — no coins, no limits, no account.</p>
+    </div>
+
+    <div id="typeGrid" class="type-grid"></div>
+
+    <form id="genForm" class="panel" autocomplete="off">
+      <div class="panel-head">
+        <h2 id="formTitle">Lesson Notes</h2>
+        <span id="formBlurb" class="muted tiny"></span>
+      </div>
+      <div id="fields" class="fields"></div>
+      <div class="form-actions">
+        <button type="submit" id="genBtn" class="btn primary">Generate</button>
+        <button type="button" id="stopBtn" class="btn danger" hidden>Stop</button>
+        <span class="hint">Ctrl + Enter to generate</span>
+      </div>
+    </form>
+
+    <article id="output" class="panel output" hidden>
+      <div class="output-head">
+        <div>
+          <h2 id="outputTitle"></h2>
+          <p id="outputMeta" class="muted"></p>
+        </div>
+        <div class="output-actions">
+          <button id="saveBtn" class="btn sm" type="button">Save</button>
+          <button id="copyBtn" class="btn sm" type="button">Copy</button>
+          <button id="dlBtn" class="btn sm" type="button">Download</button>
+          <button id="printBtn" class="btn sm" type="button">Print</button>
+        </div>
+      </div>
+      <div id="doc" class="doc"></div>
+    </article>
+  </section>
+
+  <!-- ============ LIBRARY ============ -->
+  <section id="view-library" class="view">
+    <div class="view-head">
+      <div>
+        <h1>Library</h1>
+        <p>Everything you generate is saved here on this device.</p>
+      </div>
+      <input id="libSearch" class="search" type="search" placeholder="Search saved work…">
+    </div>
+    <div id="libList" class="lib-list"></div>
+  </section>
+
+  <!-- ============ ASSISTANT ============ -->
+  <section id="view-assistant" class="view">
+    <div class="view-head">
+      <div>
+        <h1>Ask TeachMate</h1>
+        <p>A quick teaching assistant for your class, your curriculum, your exam season.</p>
+      </div>
+      <button id="chatClear" class="btn sm" type="button">New chat</button>
+    </div>
+    <div class="panel chat">
+      <div id="chatLog" class="chat-log"></div>
+      <form id="chatForm" class="chat-form">
+        <textarea id="chatInput" rows="2" placeholder="e.g. How do I teach fractions using bottle caps? (Enter to send)"></textarea>
+        <button class="btn primary" id="chatSend" type="submit">Send</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- ============ SETTINGS ============ -->
+  <section id="view-settings" class="view">
+    <div class="panel">
+      <div class="panel-head">
+        <h2>AI source</h2>
+        <span id="setStatus" class="chip"><span class="dot"></span><span>—</span></span>
+      </div>
+      <p class="muted tiny" style="margin-bottom:0">Lessons are written by an AI model. Both options are free — nothing here uses coins or credits.</p>
+
+      <div class="modes" id="modeRow">
+        <label class="mode">
+          <input type="radio" name="mode" value="auto">
+          <div><b>Auto</b><small>Use Ollama when it is running, otherwise the cloud key</small></div>
+        </label>
+        <label class="mode">
+          <input type="radio" name="mode" value="ollama">
+          <div><b>Ollama only</b><small>Offline, private, runs on this computer</small></div>
+        </label>
+        <label class="mode">
+          <input type="radio" name="mode" value="cloud">
+          <div><b>Cloud only</b><small>Free API key, works anywhere with internet</small></div>
+        </label>
+      </div>
+
+      <div class="split">
+        <div class="sub">
+          <h3>Ollama — offline</h3>
+          <label class="fld"><span>Server URL</span>
+            <input id="setOllamaUrl" type="url" placeholder="http://localhost:11434">
+          </label>
+          <label class="fld"><span>Model</span>
+            <input id="setOllamaModel" list="ollamaModels" placeholder="llama3.2">
+            <datalist id="ollamaModels"></datalist>
+          </label>
+          <div class="row wrap">
+            <button id="btnTestOllama" class="btn sm" type="button">Test connection</button>
+            <span id="resOllama" class="tiny"></span>
+          </div>
+          <p class="tiny">One-time setup: install Ollama from ollama.com, then run <code>ollama pull llama3.2</code> in a terminal. Keep Ollama running while you use TeachMate.</p>
+        </div>
+        <div class="sub">
+          <h3>Free cloud API</h3>
+          <label class="fld"><span>Provider preset</span>
+            <select id="setCloudPreset"></select>
+          </label>
+          <label class="fld"><span>Base URL</span>
+            <input id="setCloudBase" type="url" placeholder="https://…/v1">
+          </label>
+          <label class="fld"><span>API key</span>
+            <input id="setCloudKey" type="password" placeholder="Paste key — stored only in this browser">
+          </label>
+          <label class="fld"><span>Model</span>
+            <input id="setCloudModel" placeholder="gemini-2.0-flash">
+          </label>
+          <div class="row wrap">
+            <button id="btnTestCloud" class="btn sm" type="button">Test connection</button>
+            <span id="resCloud" class="tiny"></span>
+          </div>
+          <p id="keyHint" class="tiny"></p>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Defaults</h2>
+      <p class="muted tiny">Used to pre-fill every new resource.</p>
+      <div class="fields" style="margin-top:12px">
+        <label class="fld"><span>Country / curriculum</span><select id="setCountry"></select></label>
+        <label class="fld"><span>Language of instruction</span><select id="setLanguage"></select></label>
+        <label class="fld"><span>Theme</span>
+          <select id="setTheme">
+            <option value="dark">Dark</option>
+            <option value="light">Light</option>
+          </select>
+        </label>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Your data</h2>
+      <p class="muted tiny">Saved work lives in this browser only. Export a backup before clearing browser data or switching devices.</p>
+      <div class="row wrap" style="margin-top:12px">
+        <button id="btnExport" class="btn sm" type="button">Export library (JSON)</button>
+        <button id="btnImport" class="btn sm" type="button">Import backup</button>
+        <input type="file" id="importFile" accept="application/json,.json" hidden>
+        <button id="btnClear" class="btn sm danger" type="button">Delete everything</button>
+      </div>
+      <p id="libCount" class="tiny" style="margin-top:10px"></p>
+    </div>
+
+    <div class="panel about">
+      <h2>About</h2>
+      <p class="tiny">TeachMate is a local, coin-free teacher toolkit inspired by the needs EduMate Africa serves. It is not affiliated with EduMate, GES, NaCCA, WAEC or any exam body. Curriculum names are used only to guide the output. You own your data, your API key and your AI usage.</p>
+    </div>
+  </section>
+
+</main>
+
+<dialog id="docDialog" class="dialog">
+  <div class="dialog-bar">
+    <div>
+      <h2 id="dlgTitle"></h2>
+      <p id="dlgMeta" class="muted"></p>
+    </div>
+    <div class="row wrap">
+      <button class="btn sm" id="dlgCopy" type="button">Copy</button>
+      <button class="btn sm" id="dlgDl" type="button">Download</button>
+      <button class="btn sm" id="dlgPrint" type="button">Print</button>
+      <button class="btn sm danger" id="dlgDel" type="button">Delete</button>
+      <button class="icon-btn" id="dlgClose" type="button" aria-label="Close">✕</button>
+    </div>
+  </div>
+  <div id="dlgDoc" class="doc"></div>
+</dialog>
+
+<div id="toasts" aria-live="polite"></div>
+
+<script src="assets/data.js"></script>
+<script src="assets/curriculum.js"></script>
+<script src="assets/core.js"></script>
+<script src="assets/markdown.js"></script>
+<script src="assets/ai.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>
