@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f14">
+<title>TeachMate — Free Teacher Toolkit</title>
+<meta name="description" content="Generate lesson notes, lesson plans, schemes of learning, quizzes, exams and slides for African curricula. Offline with Ollama, online with a free API key. No coins.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="stylesheet" href="assets/styles.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="logo" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 6.5 12 3l9 3.5-9 3.5-9-3.5Z"/>
+        <path d="M6 9.5V15c0 1.7 2.7 3 6 3s6-1.3 6-3V9.5"/>
+        <path d="M21 7v5.5"/>
+      </svg>
+    </span>
+    <div>
+      <b>TeachMate</b>
+      <small>Free teacher toolkit</small>
+    </div>
+  </div>
+  <div class="topbar-actions">
+    <button id="statusChip" class="chip" type="button" title="AI connection status">
+      <span class="dot"></span><span id="statusText">Checking AI…</span>
+    </button>
+    <button id="installBtn" class="btn sm ghost" type="button" hidden>Install</button>
+    <button id="themeBtn" class="icon-btn" type="button" title="Toggle light / dark">☀️</button>
+  </div>
+</header>
+
+<nav class="tabs" id="tabs" aria-label="Main sections">
+  <button type="button" data-view="create" class="active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z"/><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16Z"/></svg><span>Create</span></button>
+  <button type="button" data-view="weekly"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/><path d="M8 14h3M13 14h3M8 17.5h3"/></svg><span>Weekly Pack</span></button>
+  <button type="button" data-view="indicators"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5v-15Z"/><path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20v3H6.5"/><path d="M9 8h7M9 12h5"/></svg><span>Indicators</span></button>
+  <button type="button" data-view="library"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/><path d="M9 7h6M9 11h4"/></svg><span>Library</span></button>
+  <button type="button" data-view="assistant"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-12.2 7.5L4 20.5l1.3-4.5A8.4 8.4 0 1 1 21 11.5Z"/><path d="M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01"/></svg><span>Ask</span></button>
+  <button type="button" data-view="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg><span>Settings</span></button>
+</nav>
+
+<main>
+
+  <!-- ============ CREATE ============ -->
+  <section id="view-create" class="view active">
+    <section class="hero" aria-labelledby="heroTitle">
+      <div class="hero-copy">
+        <span class="hero-kicker"><span class="pulse-dot" aria-hidden="true"></span> Free forever · Offline-ready · No coins</span>
+        <h1 id="heroTitle">What are you <span class="grad-text">preparing</span> today?</h1>
+        <p>Pick a resource, type the topic, generate. Curriculum-ready output for your class — no coins, no limits, no account.</p>
+        <div class="hero-cta">
+          <button type="button" class="btn primary lg" id="heroStart">Start creating <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+          <button type="button" class="btn ghost lg" data-goto="weekly">Plan my whole week</button>
+        </div>
+        <div class="hero-stats" aria-label="Built-in curriculum coverage">
+          <div><b>136</b><span>official strands</span></div>
+          <div><b>556</b><span>sub-strands</span></div>
+          <div><b>3,300+</b><span>NaCCA indicators</span></div>
+        </div>
+      </div>
+      <div class="hero-art">
+        <img src="assets/img/hero-classroom.svg" alt="A teacher pointing at a chalkboard beside a desk of books, an apple, pencils and a globe" width="640" height="480" fetchpriority="high">
+        <span class="float-tag tag-a"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg> GES / NaCCA aligned</span>
+        <span class="float-tag tag-b"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg> Word &amp; PDF ready</span>
+      </div>
+    </section>
+
+    <div class="section-label"><span>Choose a resource</span><i></i></div>
+
+    <div id="typeGrid" class="type-grid"></div>
+
+    <form id="genForm" class="panel" autocomplete="off" novalidate>
+      <div class="panel-head">
+        <h2 id="formTitle">Lesson Notes</h2>
+        <span id="formBlurb" class="muted tiny"></span>
+      </div>
+      <div id="fields" class="fields"></div>
+      <div class="form-actions">
+        <button type="submit" id="genBtn" class="btn primary">Generate</button>
+        <button type="button" id="stopBtn" class="btn danger" hidden>Stop</button>
+        <span class="hint">Ctrl + Enter to generate</span>
+      </div>
+    </form>
+
+    <article id="output" class="panel output" hidden>
+      <div class="output-head">
+        <div>
+          <h2 id="outputTitle"></h2>
+          <p id="outputMeta" class="muted"></p>
+        </div>
+        <div class="output-actions">
+          <button id="saveBtn" class="btn sm" type="button">Save</button>
+          <button id="copyBtn" class="btn sm" type="button">Copy</button>
+          <button id="pdfBtn" class="btn sm" type="button">PDF</button>
+          <button id="wordBtn" class="btn sm" type="button">Word (.doc)</button>
+          <button id="dlBtn" class="btn sm" type="button">Markdown</button>
+          <button id="printBtn" class="btn sm" type="button">Print</button>
+        </div>
+      </div>
+      <div id="doc" class="doc"></div>
+    </article>
+  </section>
+
+  <!-- ============ WEEKLY PACK (ALL SUBJECTS) ============ -->
+  <section id="view-weekly" class="view">
+    <div class="view-head">
+      <div>
+        <h1>Weekly Pack — All Subjects</h1>
+        <p>Generate one Weekly Learning Scheme for every subject you teach this week (including daily strands for English &amp; Ghanaian Language), then generate all your Lesson Plans from that scheme.</p>
+      </div>
+    </div>
+
+    <form id="wkForm" class="panel" autocomplete="off" novalidate>
+      <div class="panel-head">
+        <h2>1. Weekly setup &amp; subjects</h2>
+        <span class="muted tiny">Multi-strand subjects rotate strands automatically Monday–Friday</span>
+      </div>
+      <div class="fields">
+        <label class="fld"><span>Country / curriculum<em>*</em></span><select id="wkCountry" data-wk="country"></select></label>
+        <label class="fld"><span>Class / level<em>*</em></span><select id="wkLevel" data-wk="level"></select></label>
+        <label class="fld"><span>Term</span>
+          <select id="wkTerm" data-wk="term">
+            <option value="Term 1">Term 1</option>
+            <option value="Term 2">Term 2</option>
+            <option value="Term 3">Term 3</option>
+          </select>
+        </label>
+        <label class="fld"><span>Week number</span><input id="wkWeek" data-wk="week" type="number" min="1" max="14" value="1"></label>
+        <label class="fld"><span>Week ending (optional)</span><input id="wkEnding" data-wk="weekEnding" placeholder="e.g. Friday, 6 November 2026"></label>
+        <label class="fld"><span>Lesson duration (minutes)</span><input id="wkDuration" data-wk="duration" type="number" min="20" max="180" value="60"></label>
+        <label class="fld"><span>Class size (learners)</span><input id="wkClassSize" data-wk="classSize" type="number" min="5" max="150" value="40"></label>
+        <label class="fld"><span>Teacher name (optional)</span><input id="wkTeacher" data-wk="teacher" placeholder="e.g. Mohammed Farudeen"></label>
+        <label class="fld"><span>Language of instruction</span><select id="wkLanguage" data-wk="language"></select></label>
+
+        <div class="fld wide">
+          <div class="wk-subj-bar">
+            <span>Subjects you teach this week &amp; lessons per week<em>*</em></span>
+            <div class="row wrap">
+              <button type="button" class="btn sm ghost" id="wkSubjCore">Core</button>
+              <button type="button" class="btn sm ghost" id="wkSubjAll">All</button>
+              <button type="button" class="btn sm ghost" id="wkSubjClear">Clear</button>
+            </div>
+          </div>
+          <div id="wkSubjects" class="wk-subj-grid"></div>
+          <div class="wk-add-subj">
+            <input id="wkCustomSubj" type="text" placeholder="Add another subject (e.g. French, History)…">
+            <button id="wkAddSubjBtn" class="btn sm" type="button">Add subject</button>
+          </div>
+        </div>
+
+        <div class="fld wide">
+          <div class="wk-subj-bar">
+            <span>Official Strands &amp; Indicators Selector per Subject / Day (Optional)</span>
+            <button type="button" class="btn sm ghost" id="wkAddIndRowBtn">+ Add Strand / Indicator Rule</button>
+          </div>
+          <p class="tiny muted" style="margin:4px 0 8px">Select official curriculum strands, sub-strands, and indicators for any subject. Leave <b>Day</b> on “Whole week (any day)” for a general rule, or choose a specific day (Monday–Friday) to pin that indicator to that exact day. Add another rule for the same subject and day if more than one indicator is taught that day.</p>
+          <div id="wkIndRows" class="wk-ind-rows"></div>
+          <div class="wk-ind-add-bottom">
+            <button type="button" id="wkAddIndRowBtnBottom">+ Add Strand / Indicator Rule</button>
+          </div>
+        </div>
+
+        <label class="fld wide">
+          <span>Weekly general topics / notes (optional)</span>
+          <textarea id="wkNotes" data-wk="notes" rows="2" placeholder="e.g. Week 9: Fractions in Maths, Comprehension &amp; Compound Sentences in English, Photosynthesis in Science"></textarea>
+        </label>
+      </div>
+      <div class="form-actions">
+        <button type="submit" id="wkGenSchemeBtn" class="btn primary">1. Generate Weekly Learning Scheme</button>
+        <button type="button" id="wkStopSchemeBtn" class="btn danger" hidden>Stop</button>
+      </div>
+    </form>
+
+    <article id="wkSchemePanel" class="panel output" hidden>
+      <div class="output-head">
+        <div>
+          <h2 id="wkSchemeTitle">Weekly Learning Scheme</h2>
+          <p id="wkSchemeMeta" class="muted"></p>
+        </div>
+        <div class="output-actions">
+          <button id="wkSchemeSave" class="btn sm" type="button">Save</button>
+          <button id="wkSchemeEditBtn" class="btn sm" type="button">Edit scheme</button>
+          <button id="wkSchemeCopy" class="btn sm" type="button">Copy</button>
+          <button id="wkSchemePdf" class="btn sm" type="button">PDF</button>
+          <button id="wkSchemeWord" class="btn sm" type="button">Word (.doc)</button>
+          <button id="wkSchemeMd" class="btn sm" type="button">Markdown</button>
+          <button id="wkSchemePrint" class="btn sm" type="button">Print</button>
+        </div>
+      </div>
+      <div id="wkSchemeEditWrap" class="wk-edit-wrap" hidden>
+        <textarea id="wkSchemeEditor" rows="14"></textarea>
+        <div class="row wrap" style="margin-top:10px">
+          <button id="wkSchemeApply" class="btn sm primary" type="button">Apply scheme changes</button>
+          <button id="wkSchemeCancel" class="btn sm ghost" type="button">Cancel</button>
+        </div>
+      </div>
+      <div id="wkSchemeDoc" class="doc"></div>
+    </article>
+
+    <section id="wkPlansPanel" class="panel" hidden>
+      <div class="panel-head">
+        <div>
+          <h2>2. Lesson plans from this learning scheme</h2>
+          <p class="muted tiny">Generate full-week GES lesson notes for all subjects below using the strands and indicators from your scheme.</p>
+        </div>
+        <div class="row wrap">
+          <button id="wkGenAllBtn" class="btn primary sm" type="button">Generate All Lesson Plans</button>
+          <button id="wkStopAllBtn" class="btn danger sm" type="button" hidden>Stop</button>
+          <button id="wkAllPdfBtn" class="btn sm" type="button" hidden>Combined PDF</button>
+          <button id="wkAllWordBtn" class="btn sm" type="button" hidden>Combined Word (.doc)</button>
+          <button id="wkSaveAllBtn" class="btn sm" type="button" hidden>Save All to Library</button>
+        </div>
+      </div>
+      <div id="wkProgress" class="wk-progress" hidden></div>
+      <div id="wkPlanList" class="wk-plan-list"></div>
+    </section>
+
+    <article id="wkPreviewPanel" class="panel output" hidden>
+      <div class="output-head">
+        <div>
+          <h2 id="wkPreviewTitle">Lesson Plan Preview</h2>
+          <p id="wkPreviewMeta" class="muted"></p>
+        </div>
+        <div class="output-actions">
+          <button id="wkPrevSave" class="btn sm" type="button">Save</button>
+          <button id="wkPrevCopy" class="btn sm" type="button">Copy</button>
+          <button id="wkPrevPdf" class="btn sm" type="button">PDF</button>
+          <button id="wkPrevWord" class="btn sm" type="button">Word (.doc)</button>
+          <button id="wkPrevPrint" class="btn sm" type="button">Print</button>
+        </div>
+      </div>
+      <div id="wkPreviewDoc" class="doc"></div>
+    </article>
+  </section>
+
+  <!-- ============ INDICATORS ============ -->
+  <section id="view-indicators" class="view">
+    <div class="view-head">
+      <div>
+        <h1>Indicators</h1>
+        <p>Browse official Ghana NaCCA learning indicators by class, subject, strand and sub-strand.</p>
+      </div>
+      <input id="indSearch" class="search" type="search" placeholder="Search code or keyword…">
+    </div>
+
+    <div class="panel ind-filters">
+      <div class="ind-grid">
+        <label class="fld">
+          <span>Class / level</span>
+          <select id="indLevel"></select>
+        </label>
+        <label class="fld">
+          <span>Subject</span>
+          <select id="indSubject"></select>
+        </label>
+        <label class="fld">
+          <span>Strand</span>
+          <select id="indStrand"></select>
+        </label>
+        <label class="fld">
+          <span>Sub-strand</span>
+          <select id="indSubstrand"></select>
+        </label>
+      </div>
+      <div class="ind-bar">
+        <span id="indSummary" class="tiny"></span>
+        <button id="indReset" class="btn sm ghost" type="button">Reset filters</button>
+      </div>
+    </div>
+
+    <div id="indList" class="ind-list"></div>
+  </section>
+
+  <!-- ============ LIBRARY ============ -->
+  <section id="view-library" class="view">
+    <div class="view-head">
+      <div>
+        <h1>Library</h1>
+        <p>Everything you generate is saved here on this device.</p>
+      </div>
+      <input id="libSearch" class="search" type="search" placeholder="Search saved work…">
+    </div>
+    <div id="libList" class="lib-list"></div>
+  </section>
+
+  <!-- ============ ASSISTANT ============ -->
+  <section id="view-assistant" class="view">
+    <div class="view-head">
+      <div>
+        <h1>Ask TeachMate</h1>
+        <p>A quick teaching assistant for your class, your curriculum, your exam season.</p>
+      </div>
+      <button id="chatClear" class="btn sm" type="button">New chat</button>
+    </div>
+    <div class="panel chat">
+      <div id="chatLog" class="chat-log"></div>
+      <form id="chatForm" class="chat-form">
+        <textarea id="chatInput" rows="2" placeholder="e.g. How do I teach fractions using bottle caps? (Enter to send)"></textarea>
+        <button class="btn primary" id="chatSend" type="submit">Send</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- ============ SETTINGS ============ -->
+  <section id="view-settings" class="view">
+    <div class="panel">
+      <div class="panel-head">
+        <h2>AI source</h2>
+        <span id="setStatus" class="chip"><span class="dot"></span><span>—</span></span>
+      </div>
+      <p class="muted tiny" style="margin-bottom:0">Cloud AI is the primary engine because it is faster; Ollama is the secondary offline backup. Both are free — nothing here uses coins or credits.</p>
+
+      <div class="modes" id="modeRow">
+        <label class="mode">
+          <input type="radio" name="mode" value="auto">
+          <div><b>Auto (recommended)</b><small>Cloud AI first; Ollama steps in automatically when the cloud is offline or no key is saved</small></div>
+        </label>
+        <label class="mode">
+          <input type="radio" name="mode" value="cloud">
+          <div><b>Cloud only</b><small>Cloud AI only — stops with a message if the cloud is unavailable</small></div>
+        </label>
+        <label class="mode">
+          <input type="radio" name="mode" value="ollama">
+          <div><b>Ollama only</b><small>Offline, private, runs on this computer</small></div>
+        </label>
+      </div>
+
+      <div class="split">
+        <div class="sub">
+          <h3>Cloud AI — primary (online)</h3>
+          <label class="fld"><span>Provider preset</span>
+            <select id="setCloudPreset"></select>
+          </label>
+          <label class="fld"><span>Base URL</span>
+            <input id="setCloudBase" type="url" placeholder="https://…/v1">
+          </label>
+          <label class="fld"><span>API key</span>
+            <input id="setCloudKey" type="password" autocomplete="off" placeholder="Paste key — stored only in this browser">
+          </label>
+          <label class="fld"><span>Model</span>
+            <input id="setCloudModel" list="cloudModels" placeholder="gemini-flash-latest">
+            <datalist id="cloudModels"></datalist>
+          </label>
+          <div class="row wrap">
+            <button id="btnTestCloud" class="btn sm" type="button">Test connection</button>
+            <span id="resCloud" class="tiny"></span>
+          </div>
+          <p id="keyHint" class="tiny"></p>
+        </div>
+        <div class="sub">
+          <h3>Ollama — secondary / offline</h3>
+          <p class="tiny">Used automatically as the backup in Auto mode, or as the only engine in Ollama only mode.</p>
+          <label class="fld"><span>Server URL</span>
+            <input id="setOllamaUrl" type="url" placeholder="http://localhost:11434">
+          </label>
+          <label class="fld"><span>Model</span>
+            <input id="setOllamaModel" list="ollamaModels" placeholder="qwen2.5:3b">
+            <datalist id="ollamaModels"></datalist>
+          </label>
+          <div class="row wrap">
+            <button id="btnTestOllama" class="btn sm" type="button">Test connection</button>
+            <span id="resOllama" class="tiny"></span>
+          </div>
+          <p class="tiny">One-time setup: install Ollama from ollama.com, then run <code>ollama pull qwen2.5:3b</code> in a terminal. If Ollama is not running, <code>start.bat</code> starts it for you; the offline AI only answers while Ollama is running.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Defaults</h2>
+      <p class="muted tiny">Used to pre-fill every new resource.</p>
+      <div class="fields" style="margin-top:12px">
+        <label class="fld"><span>Country / curriculum</span><select id="setCountry"></select></label>
+        <label class="fld"><span>Language of instruction</span><select id="setLanguage"></select></label>
+        <label class="fld"><span>Theme</span>
+          <select id="setTheme">
+            <option value="dark">Dark</option>
+            <option value="light">Light</option>
+          </select>
+        </label>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Your data</h2>
+      <p class="muted tiny">Saved work lives in this browser only. Export a backup before clearing browser data or switching devices.</p>
+      <div class="row wrap" style="margin-top:12px">
+        <button id="btnExport" class="btn sm" type="button">Export library (JSON)</button>
+        <button id="btnImport" class="btn sm" type="button">Import backup</button>
+        <input type="file" id="importFile" accept="application/json,.json" hidden>
+        <button id="btnClear" class="btn sm danger" type="button">Delete everything</button>
+      </div>
+      <p id="libCount" class="tiny" style="margin-top:10px"></p>
+    </div>
+
+    <div class="panel about">
+      <h2>About</h2>
+      <p class="tiny">TeachMate is a local, coin-free teacher toolkit inspired by the needs EduMate Africa serves. It is not affiliated with EduMate, GES, NaCCA, WAEC or any exam body. Curriculum names are used only to guide the output. You own your data, your API key and your AI usage.</p>
+    </div>
+  </section>
+
+  <footer class="site-foot">
+    <b>TeachMate</b> · Built for teachers · Works offline · No coins, no limits · Your data stays on this device
+  </footer>
+
+</main>
+
+<dialog id="docDialog" class="dialog">
+  <div class="dialog-bar">
+    <div>
+      <h2 id="dlgTitle"></h2>
+      <p id="dlgMeta" class="muted"></p>
+    </div>
+    <div class="row wrap">
+      <button class="btn sm" id="dlgCopy" type="button">Copy</button>
+      <button class="btn sm" id="dlgPdf" type="button">PDF</button>
+      <button class="btn sm" id="dlgWord" type="button">Word (.doc)</button>
+      <button class="btn sm" id="dlgDl" type="button">Markdown</button>
+      <button class="btn sm" id="dlgPrint" type="button">Print</button>
+      <button class="btn sm danger" id="dlgDel" type="button">Delete</button>
+      <button class="icon-btn" id="dlgClose" type="button" aria-label="Close">✕</button>
+    </div>
+  </div>
+  <div id="dlgDoc" class="doc"></div>
+</dialog>
+
+<div id="toasts" aria-live="polite"></div>
+
+<script src="assets/data.js"></script>
+<script src="assets/curriculum.js"></script>
+<script src="assets/indicators.js"></script>
+<script src="assets/core.js"></script>
+<script src="vendor/jspdf.umd.min.js"></script>
+<script src="vendor/jspdf.plugin.autotable.min.js"></script>
+<script src="assets/markdown.js"></script>
+<script src="assets/ai.js"></script>
+<script src="assets/app.js"></script>
+<script src="assets/weekly.js"></script>
+</body>
+</html>
