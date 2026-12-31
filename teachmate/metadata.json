@@ -1,0 +1,6 @@
+{
+  "name": "TeachMate — Free Teacher Toolkit",
+  "description": "Generate lesson notes, lesson plans, schemes of learning, quizzes, exams and slides for African curricula. Offline with Ollama, online with a free API key. No coins.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
